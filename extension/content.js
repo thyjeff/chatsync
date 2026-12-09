@@ -1,6 +1,9 @@
 (() => {
-  if (window.__AI_CHAT_SYNC_LOADED__) return;
-  window.__AI_CHAT_SYNC_LOADED__ = true;
+  const SCRIPT_VERSION = "2.3.2";
+  if (window.__AI_CHAT_SYNC_VERSION__ === SCRIPT_VERSION) return;
+  window.__AI_CHAT_SYNC_VERSION__ = SCRIPT_VERSION;
+  document.getElementById("ai-chat-local-sync-pill")?.remove();
+  document.getElementById("gemini-local-sync-pill")?.remove();
 
   const DEBOUNCE_MS = 2500;
   let debounceTimer = null;
@@ -308,7 +311,25 @@
         );
       }
       if (!nodes.length) {
-        nodes = Array.from(document.querySelectorAll("[data-message-id]"));
+        nodes = Array.from(document.querySelectorAll("main article, [data-message-id]"));
+      }
+      if (!nodes.length) {
+        const blocks = Array.from(document.querySelectorAll(".markdown, .prose, .whitespace-pre-wrap"));
+        for (const b of blocks) {
+          if (b.closest("form, nav, aside, #prompt-textarea, [contenteditable='true']")) continue;
+          if (b.parentElement?.closest(".markdown, .prose, .whitespace-pre-wrap")) continue;
+          const isUser =
+            b.classList.contains("whitespace-pre-wrap") &&
+            !b.classList.contains("markdown") &&
+            !b.closest(".markdown");
+          let md = (isUser ? b.innerText : nodeToMarkdown(b)).replace(/\n{3,}/g, "\n\n").trim();
+          if (!md) md = (b.innerText || "").trim();
+          const images = await extractImages(b.parentElement || b);
+          if (md || images.length) {
+            turns.push({ role: isUser ? "user" : "model", text: md, images });
+          }
+        }
+        return turns;
       }
       for (const el of nodes) {
         const authorAttr =
@@ -386,7 +407,7 @@
 
     const turns = await extractTurns();
     if (!turns.length) {
-      updateBadgeState(true, "Sync Ready", "#cbd5e1", "#38bdf8");
+      updateBadgeState(true, "0 turns found", "#fde047", "#eab308");
       return;
     }
 
